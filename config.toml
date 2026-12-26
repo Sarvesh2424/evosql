@@ -1,0 +1,37 @@
+[paths]
+db="shop.db"
+cases="cases.jsonl"
+champion="champion.json"
+lineage="lineage.jsonl"
+cache="cache.db"
+traces="traces.jsonl"
+[models.cheap]
+name="openai/gpt-oss-20b"
+cost_weight=1
+[models.strong]
+name="openai/gpt-oss-120b"
+cost_weight=5
+[llm]
+temperature=0
+reasoning_effort="low"
+max_tokens=1000
+retries=6
+max_wait=300
+min_interval=2.1
+tokens_per_minute=7000
+[evolve]
+generations=3
+population=4
+seed=1
+max_rules=6
+shot_options=[0,2,4]
+mutations=["learn","learn","drop","shots","model"]
+cost_penalty=0.00001
+default_model="cheap"
+holdout_pct=30
+[sql]
+max_steps=5000
+max_rows=500
+[prompts]
+generate="Write one SQLite query. Reply with SQL only."
+reflect="Compare the wrong SQL with the verified SQL. State ONE short, general rule that prevents this mistake. Reply with the rule only."

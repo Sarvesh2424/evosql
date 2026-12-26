@@ -1,0 +1,14 @@
+{"q": "How many customers are in Chennai?", "sql": "SELECT COUNT(*) FROM customers WHERE city='Chennai'", "split": "train"}
+{"q": "What is the total revenue?", "sql": "SELECT SUM(i.qty*p.price_paise)/100.0 FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id WHERE o.status='delivered'", "split": "train"}
+{"q": "Revenue by category", "sql": "SELECT p.category, SUM(i.qty*p.price_paise)/100.0 FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id WHERE o.status='delivered' GROUP BY 1", "split": "train"}
+{"q": "Price of Product 3", "sql": "SELECT price_paise/100.0 FROM products WHERE name='Product 3'", "split": "train"}
+{"q": "How many sales did we make in March 2026?", "sql": "SELECT COUNT(*) FROM orders o WHERE o.status='delivered' AND created_at LIKE '2026-03%'", "split": "train"}
+{"q": "How many customers never ordered?", "sql": "SELECT COUNT(*) FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)", "split": "train"}
+{"q": "Units sold per category", "sql": "SELECT p.category, SUM(i.qty) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id WHERE o.status='delivered' GROUP BY 1", "split": "train"}
+{"q": "Most expensive product name", "sql": "SELECT name FROM products ORDER BY price_paise DESC LIMIT 1", "split": "train"}
+{"q": "Total revenue from Salem customers", "sql": "SELECT SUM(i.qty*p.price_paise)/100.0 FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id JOIN customers c ON c.id=o.customer_id WHERE o.status='delivered' AND c.city='Salem'", "split": "holdout"}
+{"q": "Average product price in toys", "sql": "SELECT AVG(price_paise)/100.0 FROM products WHERE category='toys'", "split": "holdout"}
+{"q": "Number of sales per city", "sql": "SELECT c.city, COUNT(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='delivered' GROUP BY 1", "split": "holdout"}
+{"q": "How many products are in books?", "sql": "SELECT COUNT(*) FROM products WHERE category='books'", "split": "holdout"}
+{"q": "Units sold of Product 5", "sql": "SELECT SUM(i.qty) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id WHERE o.status='delivered' AND p.name='Product 5'", "split": "holdout"}
+{"q": "Revenue in June 2026", "sql": "SELECT SUM(i.qty*p.price_paise)/100.0 FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id WHERE o.status='delivered' AND o.created_at LIKE '2026-06%'", "split": "holdout"}
