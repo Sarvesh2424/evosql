@@ -1,17 +1,16 @@
 import json, random, re, sys
 from pathlib import Path
 import data, llm
+from data import CFG
 
-CHAMPION = Path("champion.json")
-BASE = {"model": "cheap", "rules": [], "shots": 0}
-SEED_RULES = ["Return only the columns the question asks for.",
-              "Check which status values should be counted before aggregating.",
-              "Check the units of every numeric column from its name."]
+E, P = CFG["evolve"], CFG["paths"]
+CHAMPION = Path(P["champion"])
+BASE = {"model": E["default_model"], "rules": [], "shots": 0}
 
 def generate(g, q):
-    system = f"Write one SQLite query. Reply with SQL only.\nSchema:{data.SCHEMA}"
+    system = f'{CFG["prompts"]["generate"]}\nSchema:\n{data.schema()}'
     system += "".join(f"\n- {x}" for x in g["rules"])
-    system += "".join(f"\nQ: {a}\nSQL: {b}" for a, b in data.TRAIN[:g["shots"]] if a != q)
+    system += "".join(f"\nQ: {a}\nSQL: {b}" for a, b in data.load_cases("train")[:g["shots"]] if a != q)
     text, tokens = llm.ask(g["model"], system, q)
     return re.sub(r"^```(?:sql)?|```$", "", text.strip()).strip(), tokens
 
@@ -23,24 +22,22 @@ def evaluate(g, cases):
         if data.run_sql(sql) != data.run_sql(gold):
             fails.append((q, sql, gold))
     acc = 1 - len(fails) / len(cases)
-    cost = tokens / len(cases) * (5 if g["model"] == "strong" else 1)
-    return {"acc": acc, "fitness": acc - cost / 100_000, "fails": fails}
+    cost = tokens / len(cases) * CFG["models"][g["model"]]["cost_weight"]
+    return {"acc": acc, "fitness": acc - cost * E["cost_penalty"], "fails": fails}
 
 def mutate(g, fails, rng):
     g = json.loads(json.dumps(g))
-    kind = rng.choice(["learn", "learn", "rule", "drop", "shots", "model"] if fails else ["drop", "shots", "model"])
+    kind = rng.choice(E["mutations"] if fails else [m for m in E["mutations"] if m != "learn"])
     if kind == "learn":  # turn a verified failure into a general rule
         q, bad, gold = rng.choice(fails)
         rule, _ = llm.ask("strong", "Compare the wrong SQL with the verified SQL. State ONE short, general "
                           "business rule that prevents this mistake. Reply with the rule only.",
                           f"Question: {q}\nWrong: {bad}\nVerified: {gold}")
         g["rules"].append(" ".join(rule.split())[:200])
-    elif kind == "rule":
-        g["rules"].append(rng.choice(SEED_RULES))
     elif kind == "drop" and g["rules"]:
         g["rules"].pop(rng.randrange(len(g["rules"])))
     elif kind == "shots":
-        g["shots"] = rng.choice([0, 2, 4])
+        g["shots"] = rng.choice(E["shot_options"])
     else:
         g["model"] = "strong" if g["model"] == "cheap" else "cheap"
     g["rules"] = list(dict.fromkeys(g["rules"]))[-6:]
