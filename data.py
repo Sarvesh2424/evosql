@@ -18,12 +18,12 @@ def run_sql(sql):
     steps = [0]
     def stop():
         steps[0] += 1
-        return steps[0] > 5000  # kill runaway queries
+        return steps[0] > CFG["sql"]["max_steps"]
     c.set_progress_handler(stop, 1000)
     try:
         if not sql.lstrip().lower().startswith(("select", "with")):
             return None
-        rows = c.execute(sql).fetchmany(500)
+        rows = c.execute(sql).fetchmany(CFG["sql"]["max_rows"])
         return sorted((tuple(round(v, 2) if isinstance(v, float) else v for v in row) for row in rows), key=repr)
     except sqlite3.Error:
         return None

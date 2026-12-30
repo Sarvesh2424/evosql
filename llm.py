@@ -27,6 +27,7 @@ def ask(tier, system, user):
             wait = float(e.response.headers.get("retry-after", 20))
             if wait > C["max_wait"]:
                 raise SystemExit("Daily limit hit. Rerun later; cached calls are free.")
+            print(f"rate limited, waiting {wait:.0f}s", flush=True)
             time.sleep(wait + 1)
             continue
         text, tokens = r.choices[0].message.content or "", r.usage.total_tokens

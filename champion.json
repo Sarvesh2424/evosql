@@ -1,0 +1,7 @@
+{
+  "model": "cheap",
+  "rules": [
+    "Use the correct column, filter, and unit conversion for the data you need."
+  ],
+  "shots": 2
+}

@@ -1,4 +1,5 @@
 import json, random, re, sys
+import hashlib
 from pathlib import Path
 import data, llm
 from data import CFG
@@ -30,36 +31,35 @@ def mutate(g, fails, rng):
     kind = rng.choice(E["mutations"] if fails else [m for m in E["mutations"] if m != "learn"])
     if kind == "learn":  # turn a verified failure into a general rule
         q, bad, gold = rng.choice(fails)
-        rule, _ = llm.ask("strong", "Compare the wrong SQL with the verified SQL. State ONE short, general "
-                          "business rule that prevents this mistake. Reply with the rule only.",
-                          f"Question: {q}\nWrong: {bad}\nVerified: {gold}")
-        g["rules"].append(" ".join(rule.split())[:200])
+        rule, _ = llm.ask(E["reflect_model"], CFG["prompts"]["reflect"],
+                  f"Question: {q}\nWrong: {bad}\nVerified: {gold}")
+        g["rules"].append(" ".join(rule.split())[:E["max_rule_chars"]])
     elif kind == "drop" and g["rules"]:
         g["rules"].pop(rng.randrange(len(g["rules"])))
     elif kind == "shots":
         g["shots"] = rng.choice(E["shot_options"])
     else:
-        g["model"] = "strong" if g["model"] == "cheap" else "cheap"
-    g["rules"] = list(dict.fromkeys(g["rules"]))[-6:]
+        g["model"] = rng.choice([m for m in CFG["models"] if m != g["model"]])
+    g["rules"] = list(dict.fromkeys(g["rules"]))[-E["max_rules"]:]
     return g
 
-def evolve(generations=3, size=4):
-    rng = random.Random(1)
+def evolve():
+    rng = random.Random(E["seed"])
+    train, holdout = data.load_cases("train"), data.load_cases("holdout")
     champ = json.loads(CHAMPION.read_text()) if CHAMPION.exists() else BASE
-    pop = [champ]
-    seen = evaluate(champ, data.TRAIN)
-    pop += [mutate(champ, seen["fails"], rng) for _ in range(size - 1)]
-    for n in range(generations):
-        scored = sorted(((evaluate(g, data.TRAIN), g) for g in pop), key=lambda x: -x[0]["fitness"])
+    seen = evaluate(champ, train)
+    pop = [champ] + [mutate(champ, seen["fails"], rng) for _ in range(E["population"] - 1)]
+    for n in range(E["generations"]):
+        scored = sorted(((evaluate(g, train), g) for g in pop), key=lambda x: -x[0]["fitness"])
         print(f"gen {n}: best train accuracy {scored[0][0]['acc']:.0%}  {scored[0][1]}")
-        with open("lineage.jsonl", "a") as f:
+        with open(P["lineage"], "a") as f:
             f.writelines(json.dumps({"gen": n, "acc": s["acc"], "genome": g}) + "\n" for s, g in scored)
-        if n < generations - 1:
+        if n < E["generations"] - 1:
             (s1, a), (s2, b) = scored[:2]
-            child = {**a, "rules": list(dict.fromkeys(a["rules"] + b["rules"]))[-6:], "shots": b["shots"]}
-            pop = [a, b, child, mutate(a, s1["fails"], rng)]
+            child = {**a, "rules": list(dict.fromkeys(a["rules"] + b["rules"]))[-E["max_rules"]:], "shots": b["shots"]}
+            pop = [a, b, child] + [mutate(a, s1["fails"], rng) for _ in range(E["population"] - 3)]
     best = scored[0][1]
-    old, new = evaluate(champ, data.HOLDOUT), evaluate(best, data.HOLDOUT)
+    old, new = evaluate(champ, holdout), evaluate(best, holdout)
     print(f"GATE holdout: champion {old['acc']:.0%} vs candidate {new['acc']:.0%}")
     if new["acc"] > old["acc"]:
         CHAMPION.write_text(json.dumps(best, indent=2))
@@ -67,13 +67,28 @@ def evolve(generations=3, size=4):
     else:
         print("Rejected, champion kept.")
 
+def read_traces():
+    f = Path(P["traces"])
+    return [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []
+
 if __name__ == "__main__":
-    data.build()
     if sys.argv[1:2] == ["ask"] and len(sys.argv) > 2:
         g = json.loads(CHAMPION.read_text()) if CHAMPION.exists() else BASE
         sql, _ = generate(g, sys.argv[2])
+        tid = len(read_traces()) + 1
+        with open(P["traces"], "a") as f:
+            f.write(json.dumps({"id": tid, "q": sys.argv[2], "sql": sql}) + "\n")
+        print("trace", tid)
         print(sql, "\n", data.run_sql(sql))
     elif sys.argv[1:] == ["evolve"]:
         evolve()
+    elif sys.argv[1:2] == ["fix"] and len(sys.argv) == 4:
+        q = read_traces()[int(sys.argv[2]) - 1]["q"]
+        if data.run_sql(sys.argv[3]) is None:
+            sys.exit("That SQL does not run.")
+        bucket = int(hashlib.sha256(q.encode()).hexdigest(), 16) % 100
+        split = "holdout" if bucket < E["holdout_pct"] else "train"
+        with open(P["cases"], "a") as f:
+            f.write(json.dumps({"q": q, "sql": sys.argv[3], "split": split}) + "\n")
     else:
         print('Usage: python evosql.py evolve | python evosql.py ask "question"')

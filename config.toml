@@ -20,6 +20,8 @@ max_wait=300
 min_interval=2.1
 tokens_per_minute=7000
 [evolve]
+reflect_model="strong"
+max_rule_chars=200
 generations=3
 population=4
 seed=1

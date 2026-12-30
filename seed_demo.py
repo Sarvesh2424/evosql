@@ -1,7 +1,7 @@
 import random, sqlite3
 from pathlib import Path
+from data import DB
 
-DB = Path("shop.db")
 SCHEMA = """
 CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, city TEXT, signup_date TEXT);
 CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price_paise INTEGER);
@@ -29,5 +29,4 @@ def build():
     c.commit()
     c.close()
 
-J = "FROM order_items i JOIN orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id"
-D = "o.status='delivered'"
+build()
